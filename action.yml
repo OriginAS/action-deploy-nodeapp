@@ -80,7 +80,7 @@ runs:
       shell: bash
       run: echo "ipv4=$(curl -4 -s https://checkip.amazonaws.com)" >> $GITHUB_OUTPUT
     - name: Configure AWS credentials (OIDC)
-      uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
       with:
         role-to-assume: ${{ inputs.aws-role-arn }}
         role-session-name: ${{ github.event.repository.name || 'github-actions' }}
