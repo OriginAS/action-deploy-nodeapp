@@ -1,0 +1,139 @@
+name: 'Deploy Node application'
+description: 'Deploys a Node application (.tar.gz with its production dependencies) to an AWS EC2 server as a systemd service, using SSH'
+inputs:
+  aws-role-arn:
+    description: 'IAM role assumed through GitHub OIDC. The calling job needs `permissions: id-token: write`'
+    required: true
+  aws-region:
+    description: 'AWS region the security group lives in'
+    required: true
+  aws-security-group-id:
+    description: 'The ID of the security group we should add access from this action to'
+    required: true
+  application-name:
+    description: 'Name of the app on the server: installed in /opt/<name> and run as <name>.service. Lowercase letters, digits and dashes'
+    required: true
+  application-file:
+    description: 'The .tar.gz with the application and its node_modules (nothing is installed on the server)'
+    required: true
+  application-environment:
+    description: 'Value of NODE_ENV for the service (e.g. production, staging)'
+    required: true
+  application-user:
+    description: 'What username the application should run as on the server'
+    required: false
+    default: 'nobody'
+  application-start:
+    description: 'Start file, relative to the application directory'
+    required: false
+    default: 'index.js'
+  application-port:
+    description: 'If set, the deploy fails unless something listens on this port afterwards'
+    required: false
+    default: ''
+  memory-max:
+    description: 'systemd MemoryMax for a new service (e.g. 1G). An existing service keeps its unit'
+    required: false
+    default: ''
+  server-host:
+    description: 'Host name of the server to deploy to'
+    required: true
+  server-user:
+    description: 'SSH user on the server. It must have the server-side deploy script in its home directory'
+    required: false
+    default: 'actions'
+  server-host-key:
+    description: 'known_hosts entry for the server, e.g. the output of `ssh-keyscan -t ed25519 <host>` taken from a trusted network. The server is verified against it and the deploy fails if it does not match'
+    required: true
+  server-ssh-key:
+    description: 'SSH private key that can access the server'
+    required: true
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        APP_NAME: ${{ inputs.application-name }}
+        APP_FILE: ${{ inputs.application-file }}
+        APP_ENV: ${{ inputs.application-environment }}
+        APP_USER: ${{ inputs.application-user }}
+        APP_START: ${{ inputs.application-start }}
+        APP_PORT: ${{ inputs.application-port }}
+        APP_MEMORY: ${{ inputs.memory-max }}
+        SERVER_HOST: ${{ inputs.server-host }}
+        SERVER_USER: ${{ inputs.server-user }}
+        SERVER_HOST_KEY: ${{ inputs.server-host-key }}
+      run: |
+        [[ "${APP_NAME}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::application-name must be lowercase letters, digits and dashes"; exit 1; }
+        [[ "${APP_ENV}" =~ ^[a-z]+$ ]] || { echo "::error::application-environment must be lowercase letters"; exit 1; }
+        [[ "${APP_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::application-user must be a plain user name"; exit 1; }
+        [[ "${APP_START}" =~ ^[A-Za-z0-9._/-]+$ && "${APP_START}" != /* && "${APP_START}" != *..* ]] || { echo "::error::application-start must be a relative path"; exit 1; }
+        [[ -z "${APP_PORT}" || "${APP_PORT}" =~ ^[0-9]+$ ]] || { echo "::error::application-port must be a number"; exit 1; }
+        [[ -z "${APP_MEMORY}" || "${APP_MEMORY}" =~ ^[0-9]+[KMG]$ ]] || { echo "::error::memory-max must look like 512M or 1G"; exit 1; }
+        [[ "${SERVER_HOST_KEY}" == *ssh-* ]] || { echo "::error::server-host-key must be a known_hosts entry (for example from ssh-keyscan)"; exit 1; }
+        [[ "${SERVER_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::server-user must be a plain user name"; exit 1; }
+        [[ "${SERVER_HOST}" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::server-host must be a host name"; exit 1; }
+        [[ "${APP_FILE}" == *.tar.gz && -f "${APP_FILE}" ]] || { echo "::error::application-file must be an existing .tar.gz"; exit 1; }
+    - name: Get runner ip address
+      id: ip
+      shell: bash
+      run: echo "ipv4=$(curl -4 -s https://checkip.amazonaws.com)" >> $GITHUB_OUTPUT
+    - name: Configure AWS credentials (OIDC)
+      uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      with:
+        role-to-assume: ${{ inputs.aws-role-arn }}
+        role-session-name: ${{ github.event.repository.name || 'github-actions' }}
+        aws-region: ${{ inputs.aws-region }}
+    - name: Whitelist runner IP address
+      shell: bash
+      env:
+        AWS_SG: ${{ inputs.aws-security-group-id }}
+        RUNNER_IP: ${{ steps.ip.outputs.ipv4 }}
+      run: |
+        aws ec2 authorize-security-group-ingress \
+          --group-id "${AWS_SG}" \
+          --protocol tcp \
+          --port 22 \
+          --cidr "${RUNNER_IP}/32"
+    - name: Deploy to server
+      shell: bash
+      env:
+        SSH_KEY: ${{ inputs.server-ssh-key }}
+        APP_NAME: ${{ inputs.application-name }}
+        APP_FILE: ${{ inputs.application-file }}
+        APP_ENV: ${{ inputs.application-environment }}
+        APP_USER: ${{ inputs.application-user }}
+        APP_START: ${{ inputs.application-start }}
+        APP_PORT: ${{ inputs.application-port }}
+        APP_MEMORY: ${{ inputs.memory-max }}
+        SERVER_HOST: ${{ inputs.server-host }}
+        SERVER_USER: ${{ inputs.server-user }}
+        SERVER_HOST_KEY: ${{ inputs.server-host-key }}
+      run: |
+        KEY="$RUNNER_TEMP/nodeapp_deploy_key"
+        ( umask 077; printf '%s\n' "${SSH_KEY}" > "$KEY" )
+        KNOWN_HOSTS="$RUNNER_TEMP/nodeapp_known_hosts"
+        ( umask 077; printf '%s\n' "${SERVER_HOST_KEY}" > "$KNOWN_HOSTS" )
+        SSH_OPTS="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KNOWN_HOSTS -i $KEY"
+        scp $SSH_OPTS "${APP_FILE}" "${SERVER_USER}@${SERVER_HOST}:work/${APP_NAME}.tar.gz" || exit 1
+        DEPLOY_ARGS="-n ${APP_NAME} -a work/${APP_NAME}.tar.gz -E ${APP_ENV} -u ${APP_USER} -s ${APP_START}"
+        if [ -n "${APP_PORT}" ]; then
+          DEPLOY_ARGS="$DEPLOY_ARGS -p ${APP_PORT}"
+        fi
+        if [ -n "${APP_MEMORY}" ]; then
+          DEPLOY_ARGS="$DEPLOY_ARGS -m ${APP_MEMORY}"
+        fi
+        ssh $SSH_OPTS "${SERVER_USER}@${SERVER_HOST}" "~/deploy-nodeapp-2025 $DEPLOY_ARGS" || { ssh $SSH_OPTS "${SERVER_USER}@${SERVER_HOST}" "tail -n 25 /opt/actions/deploy.log" || true; exit 1; }
+    - name: Revoke runner IP address
+      if: always() && steps.ip.outputs.ipv4 != ''
+      shell: bash
+      env:
+        AWS_SG: ${{ inputs.aws-security-group-id }}
+        RUNNER_IP: ${{ steps.ip.outputs.ipv4 }}
+      run: |
+        aws ec2 revoke-security-group-ingress \
+          --group-id "${AWS_SG}" \
+          --protocol tcp \
+          --port 22 \
+          --cidr "${RUNNER_IP}/32"
