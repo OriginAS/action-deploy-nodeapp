@@ -38,9 +38,6 @@ inputs:
     description: 'SSH user on the server. It must have the server-side deploy script in its home directory'
     required: false
     default: 'actions'
-  server-host-key:
-    description: 'known_hosts entry for the server, e.g. the output of `ssh-keyscan -t ed25519 <host>` taken from a trusted network. The server is verified against it and the deploy fails if it does not match'
-    required: true
   server-ssh-key:
     description: 'SSH private key that can access the server'
     required: true
@@ -58,14 +55,12 @@ runs:
         APP_MEMORY: ${{ inputs.memory-max }}
         SERVER_HOST: ${{ inputs.server-host }}
         SERVER_USER: ${{ inputs.server-user }}
-        SERVER_HOST_KEY: ${{ inputs.server-host-key }}
       run: |
         [[ "${APP_NAME}" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::application-name must be lowercase letters, digits and dashes"; exit 1; }
         [[ "${APP_ENV}" =~ ^[a-z]+$ ]] || { echo "::error::application-environment must be lowercase letters"; exit 1; }
         [[ "${APP_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::application-user must be a plain user name"; exit 1; }
         [[ "${APP_START}" =~ ^[A-Za-z0-9._/-]+$ && "${APP_START}" != /* && "${APP_START}" != *..* ]] || { echo "::error::application-start must be a relative path"; exit 1; }
         [[ -z "${APP_MEMORY}" || "${APP_MEMORY}" =~ ^[0-9]+[KMG]$ ]] || { echo "::error::memory-max must look like 512M or 1G"; exit 1; }
-        [[ "${SERVER_HOST_KEY}" == *ssh-* ]] || { echo "::error::server-host-key must be a known_hosts entry (for example from ssh-keyscan)"; exit 1; }
         [[ "${SERVER_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::server-user must be a plain user name"; exit 1; }
         [[ "${SERVER_HOST}" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::server-host must be a host name"; exit 1; }
         [[ "${APP_FILE}" == *.tar.gz && -f "${APP_FILE}" ]] || { echo "::error::application-file must be an existing .tar.gz"; exit 1; }
@@ -102,13 +97,10 @@ runs:
         APP_MEMORY: ${{ inputs.memory-max }}
         SERVER_HOST: ${{ inputs.server-host }}
         SERVER_USER: ${{ inputs.server-user }}
-        SERVER_HOST_KEY: ${{ inputs.server-host-key }}
       run: |
         KEY="$RUNNER_TEMP/nodeapp_deploy_key"
         ( umask 077; printf '%s\n' "${SSH_KEY}" > "$KEY" )
-        KNOWN_HOSTS="$RUNNER_TEMP/nodeapp_known_hosts"
-        ( umask 077; printf '%s\n' "${SERVER_HOST_KEY}" > "$KNOWN_HOSTS" )
-        SSH_OPTS="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KNOWN_HOSTS -i $KEY"
+        SSH_OPTS="-o StrictHostKeyChecking=no -i $KEY"
         scp $SSH_OPTS "${APP_FILE}" "${SERVER_USER}@${SERVER_HOST}:work/${APP_NAME}.tar.gz" || exit 1
         DEPLOY_ARGS="-n ${APP_NAME} -a work/${APP_NAME}.tar.gz -E ${APP_ENV} -u ${APP_USER} -s ${APP_START}"
         if [ -n "${APP_MEMORY}" ]; then

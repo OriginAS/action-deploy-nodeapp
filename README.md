@@ -70,7 +70,6 @@ jobs:
           application-file: app.tar.gz
           application-environment: production
           server-host: <server-host-name>
-          server-host-key: ${{ vars.SERVER_HOST_KEY }}
           server-ssh-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
 ```
 
@@ -89,7 +88,6 @@ jobs:
 | `memory-max` | no | | systemd `MemoryMax` (e.g. `1G`). Only applied when the service is created. |
 | `server-host` | yes | | Host name of the server. |
 | `server-user` | no | `actions` | SSH user. |
-| `server-host-key` | yes | | `known_hosts` entry for the server, for example the output of `ssh-keyscan -t ed25519 <host>` taken from a trusted network. The connection uses `StrictHostKeyChecking=yes` against it, so the deploy fails if the server presents a different key. |
 | `server-ssh-key` | yes | | SSH private key for that user. |
 
 ## Notes
@@ -99,5 +97,3 @@ jobs:
   unit on the server.
 - Extra environment for the service can be placed in `/etc/default/<name>` on the server (loaded as an
   `EnvironmentFile`), or shipped in the archive for apps that read their own `.env` files.
-- The server's host key is pinned through `server-host-key` and checked on every connection, so the archive (which may
-  contain environment files) is never sent to an unverified host. A repository variable is a good place for the key.
