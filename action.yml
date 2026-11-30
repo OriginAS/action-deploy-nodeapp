@@ -27,10 +27,6 @@ inputs:
     description: 'Start file, relative to the application directory'
     required: false
     default: 'index.js'
-  application-port:
-    description: 'If set, the deploy fails unless something listens on this port afterwards'
-    required: false
-    default: ''
   memory-max:
     description: 'systemd MemoryMax for a new service (e.g. 1G). An existing service keeps its unit'
     required: false
@@ -59,7 +55,6 @@ runs:
         APP_ENV: ${{ inputs.application-environment }}
         APP_USER: ${{ inputs.application-user }}
         APP_START: ${{ inputs.application-start }}
-        APP_PORT: ${{ inputs.application-port }}
         APP_MEMORY: ${{ inputs.memory-max }}
         SERVER_HOST: ${{ inputs.server-host }}
         SERVER_USER: ${{ inputs.server-user }}
@@ -69,7 +64,6 @@ runs:
         [[ "${APP_ENV}" =~ ^[a-z]+$ ]] || { echo "::error::application-environment must be lowercase letters"; exit 1; }
         [[ "${APP_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::application-user must be a plain user name"; exit 1; }
         [[ "${APP_START}" =~ ^[A-Za-z0-9._/-]+$ && "${APP_START}" != /* && "${APP_START}" != *..* ]] || { echo "::error::application-start must be a relative path"; exit 1; }
-        [[ -z "${APP_PORT}" || "${APP_PORT}" =~ ^[0-9]+$ ]] || { echo "::error::application-port must be a number"; exit 1; }
         [[ -z "${APP_MEMORY}" || "${APP_MEMORY}" =~ ^[0-9]+[KMG]$ ]] || { echo "::error::memory-max must look like 512M or 1G"; exit 1; }
         [[ "${SERVER_HOST_KEY}" == *ssh-* ]] || { echo "::error::server-host-key must be a known_hosts entry (for example from ssh-keyscan)"; exit 1; }
         [[ "${SERVER_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::server-user must be a plain user name"; exit 1; }
@@ -105,7 +99,6 @@ runs:
         APP_ENV: ${{ inputs.application-environment }}
         APP_USER: ${{ inputs.application-user }}
         APP_START: ${{ inputs.application-start }}
-        APP_PORT: ${{ inputs.application-port }}
         APP_MEMORY: ${{ inputs.memory-max }}
         SERVER_HOST: ${{ inputs.server-host }}
         SERVER_USER: ${{ inputs.server-user }}
@@ -118,9 +111,6 @@ runs:
         SSH_OPTS="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KNOWN_HOSTS -i $KEY"
         scp $SSH_OPTS "${APP_FILE}" "${SERVER_USER}@${SERVER_HOST}:work/${APP_NAME}.tar.gz" || exit 1
         DEPLOY_ARGS="-n ${APP_NAME} -a work/${APP_NAME}.tar.gz -E ${APP_ENV} -u ${APP_USER} -s ${APP_START}"
-        if [ -n "${APP_PORT}" ]; then
-          DEPLOY_ARGS="$DEPLOY_ARGS -p ${APP_PORT}"
-        fi
         if [ -n "${APP_MEMORY}" ]; then
           DEPLOY_ARGS="$DEPLOY_ARGS -m ${APP_MEMORY}"
         fi

@@ -32,11 +32,11 @@ must be compatible with the server's OS.
 - A `deploy-nodeapp-2025` script in that user's home directory. The action calls it as
 
   ```
-  ~/deploy-nodeapp-2025 -n <name> -a work/<name>.tar.gz -E <environment> -u <user> -s <start-file> [-p <port>] [-m <memory-max>]
+  ~/deploy-nodeapp-2025 -n <name> -a work/<name>.tar.gz -E <environment> -u <user> -s <start-file> [-m <memory-max>]
   ```
 
   The script unpacks the archive to `/opt/<name>`, creates `<name>.service` if it does not exist yet, replaces
-  the files, restarts the service and (with `-p`) checks that something is listening on the port.
+  the files, restarts the service.
 - Node installed on the server. The service runs the Node binary that `node` resolves to when the unit is first
   created.
 - A security group that the given `aws-security-group-id` can open for SSH.
@@ -69,7 +69,6 @@ jobs:
           application-name: my-app
           application-file: app.tar.gz
           application-environment: production
-          application-port: 4000
           server-host: <server-host-name>
           server-host-key: ${{ vars.SERVER_HOST_KEY }}
           server-ssh-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
@@ -87,7 +86,6 @@ jobs:
 | `application-environment` | yes | | Value of `NODE_ENV` for the service, e.g. `production`. |
 | `application-user` | no | `nobody` | User the service runs as. |
 | `application-start` | no | `index.js` | Start file, relative to the application directory. |
-| `application-port` | no | | If set, the deploy fails unless something is listening on this port afterwards. It is a check only: the port itself is chosen by the application. |
 | `memory-max` | no | | systemd `MemoryMax` (e.g. `1G`). Only applied when the service is created. |
 | `server-host` | yes | | Host name of the server. |
 | `server-user` | no | `actions` | SSH user. |
