@@ -32,11 +32,11 @@ must be compatible with the server's OS.
 - A `deploy-nodeapp-2025` script in that user's home directory. The action calls it as
 
   ```
-  ~/deploy-nodeapp-2025 -n <name> -a work/<name>.tar.gz -E <environment> -u <user> -s <start-file> [-p <port>] [-m <memory-max>]
+  ~/deploy-nodeapp-2025 -n <name> -a work/<name>.tar.gz -E <environment> -u <user> -s <start-file> [-m <memory-max>]
   ```
 
   The script unpacks the archive to `/opt/<name>`, creates `<name>.service` if it does not exist yet, replaces
-  the files, restarts the service and (with `-p`) checks that something is listening on the port.
+  the files, restarts the service.
 - Node installed on the server. The service runs the Node binary that `node` resolves to when the unit is first
   created.
 - A security group that the given `aws-security-group-id` can open for SSH.
@@ -63,15 +63,11 @@ jobs:
       - name: Deploy
         uses: OriginAS/action-deploy-nodeapp@<sha> # vX.Y.Z
         with:
-          aws-role-arn: <role-arn>
-          aws-region: <region>
           aws-security-group-id: <security-group-id>
           application-name: my-app
           application-file: app.tar.gz
           application-environment: production
-          application-port: 4000
           server-host: <server-host-name>
-          server-host-key: ${{ vars.SERVER_HOST_KEY }}
           server-ssh-key: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
 ```
 
@@ -79,19 +75,16 @@ jobs:
 
 | Input | Required | Default | Description |
 |---|---|---|---|
-| `aws-role-arn` | yes | | IAM role assumed through GitHub OIDC. |
-| `aws-region` | yes | | Region of the security group. |
+| `aws-role-arn` | no | `arn:aws:iam::835337142747:role/github-deploy` | IAM role assumed through GitHub OIDC. |
 | `aws-security-group-id` | yes | | Security group opened for SSH from the runner's IP. |
 | `application-name` | yes | | Name on the server: installed in `/opt/<name>`, run as `<name>.service`. Lowercase letters, digits and dashes. |
 | `application-file` | yes | | The `.tar.gz` with the application and its `node_modules`. |
 | `application-environment` | yes | | Value of `NODE_ENV` for the service, e.g. `production`. |
 | `application-user` | no | `nobody` | User the service runs as. |
 | `application-start` | no | `index.js` | Start file, relative to the application directory. |
-| `application-port` | no | | If set, the deploy fails unless something is listening on this port afterwards. It is a check only: the port itself is chosen by the application. |
 | `memory-max` | no | | systemd `MemoryMax` (e.g. `1G`). Only applied when the service is created. |
 | `server-host` | yes | | Host name of the server. |
 | `server-user` | no | `actions` | SSH user. |
-| `server-host-key` | yes | | `known_hosts` entry for the server, for example the output of `ssh-keyscan -t ed25519 <host>` taken from a trusted network. The connection uses `StrictHostKeyChecking=yes` against it, so the deploy fails if the server presents a different key. |
 | `server-ssh-key` | yes | | SSH private key for that user. |
 
 ## Notes
@@ -101,5 +94,3 @@ jobs:
   unit on the server.
 - Extra environment for the service can be placed in `/etc/default/<name>` on the server (loaded as an
   `EnvironmentFile`), or shipped in the archive for apps that read their own `.env` files.
-- The server's host key is pinned through `server-host-key` and checked on every connection, so the archive (which may
-  contain environment files) is never sent to an unverified host. A repository variable is a good place for the key.
