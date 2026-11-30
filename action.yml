@@ -3,10 +3,8 @@ description: 'Deploys a Node application (.tar.gz with its production dependenci
 inputs:
   aws-role-arn:
     description: 'IAM role assumed through GitHub OIDC. The calling job needs `permissions: id-token: write`'
-    required: true
-  aws-region:
-    description: 'AWS region the security group lives in'
-    required: true
+    required: false
+    default: 'arn:aws:iam::835337142747:role/github-deploy'
   aws-security-group-id:
     description: 'The ID of the security group we should add access from this action to'
     required: true
@@ -73,7 +71,7 @@ runs:
       with:
         role-to-assume: ${{ inputs.aws-role-arn }}
         role-session-name: ${{ github.event.repository.name || 'github-actions' }}
-        aws-region: ${{ inputs.aws-region }}
+        aws-region: eu-north-1
     - name: Whitelist runner IP address
       shell: bash
       env:

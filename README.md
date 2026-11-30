@@ -63,8 +63,6 @@ jobs:
       - name: Deploy
         uses: OriginAS/action-deploy-nodeapp@<sha> # vX.Y.Z
         with:
-          aws-role-arn: <role-arn>
-          aws-region: <region>
           aws-security-group-id: <security-group-id>
           application-name: my-app
           application-file: app.tar.gz
@@ -77,8 +75,7 @@ jobs:
 
 | Input | Required | Default | Description |
 |---|---|---|---|
-| `aws-role-arn` | yes | | IAM role assumed through GitHub OIDC. |
-| `aws-region` | yes | | Region of the security group. |
+| `aws-role-arn` | no | `arn:aws:iam::835337142747:role/github-deploy` | IAM role assumed through GitHub OIDC. |
 | `aws-security-group-id` | yes | | Security group opened for SSH from the runner's IP. |
 | `application-name` | yes | | Name on the server: installed in `/opt/<name>`, run as `<name>.service`. Lowercase letters, digits and dashes. |
 | `application-file` | yes | | The `.tar.gz` with the application and its `node_modules`. |
